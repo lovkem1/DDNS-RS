@@ -1,12 +1,19 @@
 # DDNS-RS
 
+> **本 Fork 仅支持 dynv6.com** — 这是 [SutoLiu/DDNS-RS](https://github.com/SutoLiu/DDNS-RS) 的个人 Fork，
+> 在原项目基础上新增 dynv6.com provider 适配。原项目支持的多家服务商（阿里云、腾讯云、Cloudflare 等）
+> 代码仍保留，但**本 Fork 的定位与测试范围仅为 dynv6.com**。如需其它服务商请使用上游原项目。
+>
+> dynv6 配置：`{ "type": "dynv6", "token": "<HTTP Token>" }`，Token 在 https://dynv6.com/keys 获取。
+> 详细适配说明见 [PR #1](https://github.com/SutoLiu/DDNS-RS/pull/1)。
+
 #### 介绍
 轻量动态域名解析服务：检测本机或公网 IP 变化并自动同步到 DNS 服务商，单个二进制内置 Web 控制台。
 
 #### 软件架构
 - **双触发模式**：「监听」（本机地址变化事件即时触发：Linux/Android 走 netlink，Windows 走 `NotifyUnicastIpAddressChange`；平台不支持或事件源失效时自动降级为轮询并隐藏该选项）或「轮询」（10–86400 秒自定义间隔）；监听模式支持网口过滤（fnmatch 风格通配符，仅指定网口的地址变化才触发）。
 - **多来源取址**：公网回显接口、本机网卡（支持 fnmatch 风格通配符）、自定义命令（超 20 秒自动终止）三类来源可混合多块按序回退，逐块取首命中；从回显文本抓取地址按地址族文法切词，支持 IPv6 内嵌 IPv4 写法与句读包裹，IPv4-mapped 地址归 IPv4 族不写入 AAAA。
-- **多家服务商**：阿里云 DNS、阿里云 ESA、腾讯云（API 3.0）、DNSPod（旧 API）、华为云、百度云、火山引擎、Cloudflare、Porkbun、GoDaddy、Namecheap、dynv6、Callback 自定义回调；`trait` 抽象。
+- **服务商**：**dynv6（本 Fork 专用 / 唯一支持）**；上游原项目另支持阿里云 DNS、阿里云 ESA、腾讯云（API 3.0）、DNSPod（旧 API）、华为云、百度云、火山引擎、Cloudflare、Porkbun、GoDaddy、Namecheap、Callback 自定义回调；`trait` 抽象。
 - **Web 控制台**：卡片风格，任务增删改查、实时状态与日志、手动触发；简体中文 / 繁體中文 / English 三语切换。
 - **单密码鉴权**：首次使用引导设置密码（仅接受本机/局域网来源，防公网抢占），Argon2id 散列 + HMAC 会话令牌 + 密码校验失败限速（同源连续失败 5 次锁定 5 分钟）；令牌默认 30 分钟滑动过期（`token_ttl` 可改），有操作自动续期、无操作到期自动退出。
 - **可选禁止公网访问**：开启后仅本机与局域网来源可访问全部路由（含静态资源），不信任 `X-Forwarded-For` 等请求头。
