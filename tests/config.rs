@@ -10,10 +10,7 @@ fn entry(zone: &str, subs: &str) -> Entry {
                 url: vec!["https://ipv4.icanhazip.com".into()],
             }],
         },
-        provider: Provider::Cloudflare {
-            token: "t".into(),
-            proxied: false,
-        },
+        provider: Provider::Dynv6 { token: "t".into() },
         ..Default::default()
     }
 }
@@ -38,10 +35,7 @@ fn sub_domains_expand_and_dedup() {
 #[test]
 fn validate_rejects_incomplete_entry() {
     let mut e = entry("example.com", "home");
-    e.provider = Provider::Cloudflare {
-        token: "  ".into(),
-        proxied: false,
-    };
+    e.provider = Provider::Dynv6 { token: "  ".into() };
     assert!(e.validate().is_err());
     let mut e2 = entry("example.com", "home");
     e2.ipv4.enabled = false;
@@ -56,7 +50,7 @@ fn config_roundtrips_through_json() {
     };
     let text = serde_json::to_string(&cfg).unwrap();
     let back: Config = serde_json::from_str(&text).unwrap();
-    assert_eq!(back.entries[0].provider.kind(), "cloudflare");
+    assert_eq!(back.entries[0].provider.kind(), "dynv6");
     assert_eq!(back.entries[0].mode, Mode::Poll);
     assert_eq!(back.entries[0].interval, 300);
 }
@@ -71,21 +65,7 @@ fn defaults_are_safe() {
 
 #[test]
 fn provider_variants_roundtrip_and_check_credentials() {
-    let samples = [
-        r#"{"type":"cloudflare","token":"t"}"#,
-        r#"{"type":"aliyun","access_key_id":"a","access_key_secret":"b"}"#,
-        r#"{"type":"aliesa","access_key_id":"a","access_key_secret":"b"}"#,
-        r#"{"type":"tencent","secret_id":"a","secret_key":"b"}"#,
-        r#"{"type":"dnspod","id":"1","token":"t"}"#,
-        r#"{"type":"huawei","access_key_id":"a","secret_key":"b"}"#,
-        r#"{"type":"baidu","access_key_id":"a","secret_key":"b"}"#,
-        r#"{"type":"volcengine","access_key_id":"a","secret_key":"b"}"#,
-        r#"{"type":"porkbun","apikey":"a","secretapikey":"b"}"#,
-        r#"{"type":"godaddy","key":"a","secret":"b"}"#,
-        r#"{"type":"namecheap","password":"p"}"#,
-        r#"{"type":"dynv6","token":"t"}"#,
-        r#"{"type":"callback","url":"https://x"}"#,
-    ];
+    let samples = [r#"{"type":"dynv6","token":"t"}"#];
     for s in samples {
         let v: serde_json::Value = serde_json::from_str(s).unwrap();
         let tag = v["type"].as_str().unwrap().to_string();
@@ -95,21 +75,7 @@ fn provider_variants_roundtrip_and_check_credentials() {
         let out = serde_json::to_string(&p).unwrap();
         assert!(out.contains(&format!("\"type\":\"{tag}\"")), "{out}");
     }
-    let blanks = [
-        r#"{"type":"cloudflare","token":"  ","proxied":false}"#,
-        r#"{"type":"aliyun","access_key_id":"","access_key_secret":"b"}"#,
-        r#"{"type":"aliesa","access_key_id":"a","access_key_secret":""}"#,
-        r#"{"type":"tencent","secret_id":" ","secret_key":"b"}"#,
-        r#"{"type":"dnspod","id":"","token":""}"#,
-        r#"{"type":"huawei","access_key_id":"a","secret_key":" "}"#,
-        r#"{"type":"baidu","access_key_id":"","secret_key":""}"#,
-        r#"{"type":"volcengine","access_key_id":"a","secret_key":" "}"#,
-        r#"{"type":"porkbun","apikey":"","secretapikey":"b"}"#,
-        r#"{"type":"godaddy","key":"","secret":""}"#,
-        r#"{"type":"namecheap","password":" "}"#,
-        r#"{"type":"dynv6","token":" "}"#,
-        r#"{"type":"callback","url":""}"#,
-    ];
+    let blanks = [r#"{"type":"dynv6","token":" "}"#];
     for s in blanks {
         let p: Provider = serde_json::from_str(s).unwrap();
         assert!(!p.missing().is_empty(), "应检出凭据缺失: {s}");
@@ -118,74 +84,15 @@ fn provider_variants_roundtrip_and_check_credentials() {
         r#"{"zone":"example.com","ipv4":{"enabled":true,"sources":[{"type":"url","url":["u"]}]}}"#,
     )
     .unwrap();
-    assert_eq!(e.provider.kind(), "aliyun");
+    assert_eq!(e.provider.kind(), "dynv6");
 }
 
 #[test]
 fn missing_credential_error_names_provider() {
-    // 错误信息须带服务商标识与全部缺失字段
     let mut e = entry("example.com", "home");
-    e.provider = Provider::Aliyun {
-        access_key_id: "".into(),
-        access_key_secret: "".into(),
-    };
+    e.provider = Provider::Dynv6 { token: "".into() };
     let err = e.validate().unwrap_err().to_string();
-    assert!(
-        err.contains("缺少阿里云 AccessKey ID、AccessKey Secret"),
-        "{err}"
-    );
-    e.provider = Provider::Cloudflare {
-        token: "".into(),
-        proxied: false,
-    };
-    let err = e.validate().unwrap_err().to_string();
-    assert!(err.contains("缺少 Cloudflare API Token"), "{err}");
-    e.provider = Provider::Callback {
-        url: "".into(),
-        body: "".into(),
-    };
-    let err = e.validate().unwrap_err().to_string();
-    assert!(err.contains("缺少 Callback URL"), "{err}");
-}
-
-#[test]
-fn callback_is_notify_only() {
-    // 纯通知型契约：漏登记即恢复重复推送
-    assert!(
-        Provider::Callback {
-            url: "u".into(),
-            body: "".into()
-        }
-        .notify_only()
-    );
-    assert!(
-        !Provider::Cloudflare {
-            token: "t".into(),
-            proxied: false
-        }
-        .notify_only()
-    );
-}
-
-#[test]
-fn namecheap_rejects_ipv6() {
-    let mut e = entry("example.com", "home");
-    e.provider = Provider::Namecheap {
-        password: "p".into(),
-    };
-    assert!(e.validate().is_ok(), "仅 IPv4 时应通过");
-    // IPv6 须带有效来源，防被空来源校验抢先报错
-    e.ipv6 = Family {
-        enabled: true,
-        sources: vec![Source::Url {
-            url: vec!["https://ipv6.icanhazip.com".into()],
-        }],
-    };
-    let err = e.validate().unwrap_err().to_string();
-    assert!(
-        err.contains("Namecheap"),
-        "应命中 Namecheap IPv6 拦截: {err}"
-    );
+    assert!(err.contains("缺少 dynv6 HTTP Token"), "{err}");
 }
 
 #[test]
@@ -264,7 +171,7 @@ fn token_ttl_defaults_and_clamps_floor_only() {
 #[test]
 fn netinterface_name_keeps_full_items() {
     let cfg: Config = serde_json::from_str(
-        r#"{"entries":[{"zone":"a.com","watch":["虚拟,VPN"],"ipv4":{"enabled":true,"sources":[{"type":"netInterface","name":["虚拟,VPN","以太网 2"]}]},"provider":{"type":"cloudflare","token":"t"}}]}"#,
+        r#"{"entries":[{"zone":"a.com","watch":["虚拟,VPN"],"ipv4":{"enabled":true,"sources":[{"type":"netInterface","name":["虚拟,VPN","以太网 2"]}]},"provider":{"type":"dynv6","token":"t"}}]}"#,
     )
     .unwrap();
     assert_eq!(cfg.entries[0].watch, vec!["虚拟,VPN"]);
@@ -485,10 +392,7 @@ fn normalize_splits_full_domain_into_zone_and_subs() {
 fn validate_normalizes_all_entries_before_rejecting() {
     // 校验失败不留半归一状态：首败条目之后的条目亦须归一（启动容错路径继续使用配置）
     let mut bad = entry("example.com", "home");
-    bad.provider = Provider::Cloudflare {
-        token: "".into(),
-        proxied: false,
-    };
+    bad.provider = Provider::Dynv6 { token: "".into() };
     let mut cfg = Config {
         entries: vec![bad, entry("WWW.Example.com", "@")],
         ..Default::default()
@@ -510,7 +414,7 @@ fn punycode_conversion_for_idn() {
 fn enabled_family_without_source_is_rejected() {
     // 留空缺省须被校验拦截，防 v6 静默误用 v4 回显
     let e: Entry = serde_json::from_str(
-        r#"{"zone":"example.com","ipv6":{"enabled":true},"provider":{"type":"cloudflare","token":"t"}}"#,
+        r#"{"zone":"example.com","ipv6":{"enabled":true},"provider":{"type":"dynv6","token":"t"}}"#,
     )
     .unwrap();
     assert!(e.validate().is_err());
@@ -624,10 +528,7 @@ async fn secrets_stay_plaintext_across_save_and_load() {
     let path = dir.join("config.json");
     let _ = std::fs::remove_file(&path);
     let mut e = entry("example.com", "home");
-    e.provider = Provider::Cloudflare {
-        token: "tok-123".into(),
-        proxied: false,
-    };
+    e.provider = Provider::Dynv6 { token: "tok-123".into() };
     let cfg = Config {
         entries: vec![e],
         ..Default::default()
@@ -651,16 +552,13 @@ async fn secrets_stay_plaintext_across_save_and_load() {
 
 #[tokio::test]
 async fn empty_secret_field_stays_empty() {
-    // Callback 请求体留空走 GET
+    // 空 token 原样落盘，便于 Web 端提示用户补全
     let dir = std::env::temp_dir().join("ddns-empty-test");
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("config.json");
     let _ = std::fs::remove_file(&path);
     let mut e = entry("example.com", "home");
-    e.provider = Provider::Callback {
-        url: "https://hook".into(),
-        body: "".into(),
-    };
+    e.provider = Provider::Dynv6 { token: "".into() };
     let cfg = Config {
         entries: vec![e],
         ..Default::default()
@@ -668,7 +566,7 @@ async fn empty_secret_field_stays_empty() {
     let store = ddns_rs::config::ConfigStore::new(cfg.clone(), path.clone());
     store.replace(cfg).await.unwrap();
     assert_eq!(
-        secret_val(&Config::load(&path).await.unwrap(), 0, "body"),
+        secret_val(&Config::load(&path).await.unwrap(), 0, "token"),
         ""
     );
 }

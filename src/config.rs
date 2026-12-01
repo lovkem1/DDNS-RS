@@ -172,65 +172,15 @@ impl Source {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum Provider {
-    Cloudflare {
-        token: String,
-        #[serde(default)]
-        proxied: bool,
-    },
-    Aliyun {
-        access_key_id: String,
-        access_key_secret: String,
-    },
-    Aliesa {
-        access_key_id: String,
-        access_key_secret: String,
-    },
-    Tencent {
-        secret_id: String,
-        secret_key: String,
-    },
-    Dnspod {
-        id: String,
-        token: String,
-    },
-    Huawei {
-        access_key_id: String,
-        secret_key: String,
-    },
-    Baidu {
-        access_key_id: String,
-        secret_key: String,
-    },
-    Volcengine {
-        access_key_id: String,
-        secret_key: String,
-    },
-    Porkbun {
-        apikey: String,
-        secretapikey: String,
-    },
-    Godaddy {
-        key: String,
-        secret: String,
-    },
-    Namecheap {
-        password: String,
-    },
     Dynv6 {
         token: String,
-    },
-    Callback {
-        url: String,
-        #[serde(default)]
-        body: String,
     },
 }
 
 impl Default for Provider {
     fn default() -> Self {
-        Provider::Aliyun {
-            access_key_id: String::new(),
-            access_key_secret: String::new(),
+        Provider::Dynv6 {
+            token: String::new(),
         }
     }
 }
@@ -238,108 +188,27 @@ impl Default for Provider {
 impl Provider {
     pub fn kind(&self) -> &'static str {
         match self {
-            Provider::Cloudflare { .. } => "cloudflare",
-            Provider::Aliyun { .. } => "aliyun",
-            Provider::Aliesa { .. } => "aliesa",
-            Provider::Tencent { .. } => "tencent",
-            Provider::Dnspod { .. } => "dnspod",
-            Provider::Huawei { .. } => "huawei",
-            Provider::Baidu { .. } => "baidu",
-            Provider::Volcengine { .. } => "volcengine",
-            Provider::Porkbun { .. } => "porkbun",
-            Provider::Godaddy { .. } => "godaddy",
-            Provider::Namecheap { .. } => "namecheap",
             Provider::Dynv6 { .. } => "dynv6",
-            Provider::Callback { .. } => "callback",
         }
     }
 
     pub fn label(&self) -> &'static str {
         match self {
-            Provider::Cloudflare { .. } => "Cloudflare",
-            Provider::Aliyun { .. } => "阿里云",
-            Provider::Aliesa { .. } => "阿里云 ESA",
-            Provider::Tencent { .. } => "腾讯云",
-            Provider::Dnspod { .. } => "DNSPod",
-            Provider::Huawei { .. } => "华为云",
-            Provider::Baidu { .. } => "百度云",
-            Provider::Volcengine { .. } => "火山引擎",
-            Provider::Porkbun { .. } => "Porkbun",
-            Provider::Godaddy { .. } => "GoDaddy",
-            Provider::Namecheap { .. } => "Namecheap",
             Provider::Dynv6 { .. } => "dynv6",
-            Provider::Callback { .. } => "Callback",
         }
     }
 
-    /// 纯通知型：同址免强制重发（新增此类服务商在此登记）
+    /// 纯通知型：同址免强制重发。dynv6-only 版无此类服务商，恒为 false
     pub fn notify_only(&self) -> bool {
-        matches!(self, Self::Callback { .. })
+        false
     }
 
-    /// 凭据缺失项，留空即缺（新增服务商在此登记）
+    /// 凭据缺失项，留空即缺
     pub fn missing(&self) -> Vec<&'static str> {
-        let mut miss = Vec::new();
-        let mut need = |v: &str, n: &'static str| {
-            if v.trim().is_empty() {
-                miss.push(n)
-            }
-        };
         match self {
-            Self::Cloudflare { token, .. } => need(token, "API Token"),
-            Self::Aliyun {
-                access_key_id,
-                access_key_secret,
-            }
-            | Self::Aliesa {
-                access_key_id,
-                access_key_secret,
-            } => {
-                need(access_key_id, "AccessKey ID");
-                need(access_key_secret, "AccessKey Secret");
-            }
-            Self::Tencent {
-                secret_id,
-                secret_key,
-            } => {
-                need(secret_id, "SecretId");
-                need(secret_key, "SecretKey");
-            }
-            Self::Dnspod { id, token } => {
-                need(id, "ID");
-                need(token, "Token");
-            }
-            Self::Huawei {
-                access_key_id,
-                secret_key,
-            }
-            | Self::Baidu {
-                access_key_id,
-                secret_key,
-            }
-            | Self::Volcengine {
-                access_key_id,
-                secret_key,
-            } => {
-                need(access_key_id, "Access Key ID");
-                need(secret_key, "Secret Access Key");
-            }
-            Self::Porkbun {
-                apikey,
-                secretapikey,
-            } => {
-                need(apikey, "API Key");
-                need(secretapikey, "Secret API Key");
-            }
-            Self::Godaddy { key, secret } => {
-                need(key, "Key");
-                need(secret, "Secret");
-            }
-            Self::Namecheap { password } => need(password, "Dynamic DNS Password"),
-            Self::Dynv6 { token } => need(token, "HTTP Token"),
-            Self::Callback { url, .. } => need(url, "URL"),
+            Self::Dynv6 { token } if token.trim().is_empty() => vec!["HTTP Token"],
+            Self::Dynv6 { .. } => Vec::new(),
         }
-        miss
     }
 }
 
@@ -428,9 +297,6 @@ impl Entry {
         }
         if !self.ipv4.enabled && !self.ipv6.enabled {
             return Err(Error::Arg(format!("「{name}」至少启用 IPv4 或 IPv6")));
-        }
-        if matches!(self.provider, Provider::Namecheap { .. }) && self.ipv6.enabled {
-            return Err(Error::Arg(format!("「{name}」Namecheap 不支持 IPv6 更新")));
         }
         let miss = self.provider.missing();
         if !miss.is_empty() {

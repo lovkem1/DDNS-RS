@@ -169,17 +169,6 @@ const I18N={
   'ttl.10m':{'zh-cn':'10 分钟','zh-tw':'10 分鐘','en':'10m'},
   'ttl.30m':{'zh-cn':'30 分钟','zh-tw':'30 分鐘','en':'30m'},
   'ttl.1h':{'zh-cn':'1 小时','zh-tw':'1 小時','en':'1h'},
-  'pv.aliyun':{'zh-cn':'阿里云','zh-tw':'阿里雲','en':'Aliyun'},
-  'pv.aliesa':{'zh-cn':'阿里云ESA','zh-tw':'阿里雲ESA','en':'AliyunESA'},
-  'pv.tencent':{'zh-cn':'腾讯云','zh-tw':'騰訊雲','en':'Tencent Cloud'},
-  'pv.huawei':{'zh-cn':'华为云','zh-tw':'華為雲','en':'Huawei Cloud'},
-  'pv.baidu':{'zh-cn':'百度云','zh-tw':'百度雲','en':'Baidu Cloud'},
-  'pv.volcengine':{'zh-cn':'火山引擎','zh-tw':'火山引擎','en':'Volcengine'},
-  'pv.cbUrl':{'zh-cn':'回调地址','zh-tw':'回調位址','en':'Callback URL'},
-  'pv.cbUrlPh':{'zh-cn':'https://api.example.com/update?ip=#{ip}&domain=#{domain}','zh-tw':'https://api.example.com/update?ip=#{ip}&domain=#{domain}','en':'https://api.example.com/update?ip=#{ip}&domain=#{domain}'},
-  'pv.cbBody':{'zh-cn':'请求体（可选）','zh-tw':'請求體（可選）','en':'Body (optional)'},
-  'pv.cbBodyPh':{'zh-cn':'留空走 GET；如 {"ip":"#{ip}","domain":"#{domain}"}','zh-tw':'留空走 GET；如 {"ip":"#{ip}","domain":"#{domain}"}','en':'Empty for GET; e.g. {"ip":"#{ip}","domain":"#{domain}"}'},
-  'pv.cbHint':{'zh-cn':'支持变量 #{ip}、#{domain}、#{recordType}、#{ttl}、#{timestamp}；请求体留空走 GET，合法 JSON 以 application/json 发送，否则为表单编码','zh-tw':'支持變數 #{ip}、#{domain}、#{recordType}、#{ttl}、#{timestamp}；請求體留空走 GET，合法 JSON 以 application/json 發送，否則為表單編碼','en':'Variables: #{ip}, #{domain}, #{recordType}, #{ttl}, #{timestamp}. Empty body sends GET; valid JSON sends application/json, otherwise form-encoded.'},
   'se.service':{'zh-cn':'服务','zh-tw':'服務','en':'Service'},
   'se.port':{'zh-cn':'端口','zh-tw':'連接埠','en':'Port'},
   'se.lan':{'zh-cn':'禁止公网','zh-tw':'禁止公網','en':'LAN only'},
@@ -581,7 +570,7 @@ function newEntry(){
     name:'',enabled:true,mode:'listen',interval:300,watch:[],zone:'',sub_domains:'@',ttl:0,
     ipv4:{enabled:false,sources:[]},
     ipv6:{enabled:false,sources:[]},
-    provider:{type:'aliyun',access_key_id:'',access_key_secret:''},
+    provider:{type:'dynv6',token:''},
   };
 }
 
@@ -606,51 +595,18 @@ async function openEditor(i){
     setToggle($('ed-'+k+'-en'),fam.enabled);
     paintSources($('ed-'+k+'-src'),fam.sources);
   });
-  setSeg('ed-pv-type',ed.provider.type);
+  setSeg('ed-pv-type',ed.provider.type||'dynv6');
   paintProvider();
-  $('ed-cf-token').value=ed.provider.token||'';
-  setToggle($('ed-cf-proxied'),ed.provider.proxied);
-  const ak=PV_AK[ed.provider.type];
-  if(ak){
-    $('ed-pv-ak').value=ed.provider[ak.k[0]]||'';
-    $('ed-pv-sk').value=ak.k[1]?ed.provider[ak.k[1]]||'':'';
-  }
-  $('ed-cb-url').value=ed.provider.url||'';
-  $('ed-cb-body').value=ed.provider.body||'';
+  $('ed-dv-token').value=ed.provider.token||'';
   $('page-edit').classList.add('show');
 }
 
 const PV_AK={
-  aliyun:{l:['AccessKey ID','AccessKey Secret'],k:['access_key_id','access_key_secret'],s:[false,true]},
-  aliesa:{l:['AccessKey ID','AccessKey Secret'],k:['access_key_id','access_key_secret'],s:[false,true]},
-  tencent:{l:['SecretId','SecretKey'],k:['secret_id','secret_key'],s:[false,true]},
-  dnspod:{l:['ID','Token'],k:['id','token'],s:[false,true]},
-  huawei:{l:['Access Key ID','Secret Access Key'],k:['access_key_id','secret_key'],s:[false,true]},
-  baidu:{l:['Access Key ID','Secret Access Key'],k:['access_key_id','secret_key'],s:[false,true]},
-  volcengine:{l:['Access Key ID','Secret Access Key'],k:['access_key_id','secret_key'],s:[false,true]},
-  porkbun:{l:['API Key','Secret API Key'],k:['apikey','secretapikey'],s:[true,true]},
-  godaddy:{l:['Key','Secret'],k:['key','secret'],s:[false,true]},
-  namecheap:{l:['Dynamic DNS Password'],k:['password'],s:[true]},
   dynv6:{l:['HTTP Token'],k:['token'],s:[true]},
 };
 
 function paintProvider(){
-  const pv=getSeg('ed-pv-type');
-  $('ed-pv-cf').hidden=pv!=='cloudflare';
-  $('ed-pv-cb').hidden=pv!=='callback';
-  const m=PV_AK[pv];
-  $('ed-pv-keys').hidden=!m;
-  if(m){
-    $('ed-pv-ak-label').textContent=m.l[0];
-    $('ed-pv-ak').placeholder=m.l[0];
-    $('ed-pv-ak').type=m.s[0]?'password':'text';
-    $('ed-pv-sk-row').hidden=m.k.length<2;
-    if(m.k.length>1){
-      $('ed-pv-sk-label').textContent=m.l[1];
-      $('ed-pv-sk').placeholder=m.l[1];
-      $('ed-pv-sk').type=m.s[1]?'password':'text';
-    }
-  }
+  $('ed-pv-dynv6').hidden=false;
 }
 
 function collectEntry(){
@@ -667,15 +623,7 @@ function collectEntry(){
   FAMS.forEach(([k,f])=>{
     e[f]={enabled:getToggle($('ed-'+k+'-en')),sources:collectSources($('ed-'+k+'-src'))};
   });
-  const pv=getSeg('ed-pv-type');
-  if(pv==='cloudflare')
-    e.provider={type:'cloudflare',token:$('ed-cf-token').value.trim(),proxied:getToggle($('ed-cf-proxied'))};
-  else if(pv==='callback')
-    e.provider={type:'callback',url:$('ed-cb-url').value.trim(),body:$('ed-cb-body').value.trim()};
-  else{
-    const m=PV_AK[pv];
-    e.provider={type:pv,[m.k[0]]:$('ed-pv-ak').value.trim(),...(m.k[1]?{[m.k[1]]:$('ed-pv-sk').value.trim()}:{})};
-  }
+  e.provider={type:'dynv6',token:$('ed-dv-token').value.trim()};
   return e;
 }
 
@@ -799,7 +747,6 @@ function bindEvents(){
   $('ed-back').addEventListener('click',()=>$('page-edit').classList.remove('show'));
   $('ed-save').addEventListener('click',saveEntry);
   $('ed-del').addEventListener('click',()=>delEntry(edIdx));
-  $('ed-cf-proxied').addEventListener('click',function(){this.classList.toggle('on')});
   for(const id of['ed-v4-en','ed-v6-en'])$(id).addEventListener('click',function(){this.classList.toggle('on')});
   FAMS.forEach(([k])=>{
     const list=$('ed-'+k+'-src');

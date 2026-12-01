@@ -1,8 +1,8 @@
 # DDNS-RS
 
 > **本 Fork 仅支持 dynv6.com** — 这是 [SutoLiu/DDNS-RS](https://github.com/SutoLiu/DDNS-RS) 的个人 Fork，
-> 在原项目基础上新增 dynv6.com provider 适配。原项目支持的多家服务商（阿里云、腾讯云、Cloudflare 等）
-> 代码仍保留，但**本 Fork 的定位与测试范围仅为 dynv6.com**。如需其它服务商请使用上游原项目。
+> 在原项目基础上新增 dynv6.com provider 适配，并**从源码中移除了其余 12 家服务商**，
+> 前端与配置项均只保留 dynv6。如需其它服务商请使用上游原项目。
 >
 > dynv6 配置：`{ "type": "dynv6", "token": "<HTTP Token>" }`，Token 在 https://dynv6.com/keys 获取。
 > 详细适配说明见 [PR #1](https://github.com/SutoLiu/DDNS-RS/pull/1)。
@@ -13,7 +13,7 @@
 #### 软件架构
 - **双触发模式**：「监听」（本机地址变化事件即时触发：Linux/Android 走 netlink，Windows 走 `NotifyUnicastIpAddressChange`；平台不支持或事件源失效时自动降级为轮询并隐藏该选项）或「轮询」（10–86400 秒自定义间隔）；监听模式支持网口过滤（fnmatch 风格通配符，仅指定网口的地址变化才触发）。
 - **多来源取址**：公网回显接口、本机网卡（支持 fnmatch 风格通配符）、自定义命令（超 20 秒自动终止）三类来源可混合多块按序回退，逐块取首命中；从回显文本抓取地址按地址族文法切词，支持 IPv6 内嵌 IPv4 写法与句读包裹，IPv4-mapped 地址归 IPv4 族不写入 AAAA。
-- **服务商**：**dynv6（本 Fork 专用 / 唯一支持）**；上游原项目另支持阿里云 DNS、阿里云 ESA、腾讯云（API 3.0）、DNSPod（旧 API）、华为云、百度云、火山引擎、Cloudflare、Porkbun、GoDaddy、Namecheap、Callback 自定义回调；`trait` 抽象。
+- **服务商**：**仅 dynv6.com**（其余服务商已从源码移除）；`trait` 抽象保留。
 - **Web 控制台**：卡片风格，任务增删改查、实时状态与日志、手动触发；简体中文 / 繁體中文 / English 三语切换。
 - **单密码鉴权**：首次使用引导设置密码（仅接受本机/局域网来源，防公网抢占），Argon2id 散列 + HMAC 会话令牌 + 密码校验失败限速（同源连续失败 5 次锁定 5 分钟）；令牌默认 30 分钟滑动过期（`token_ttl` 可改），有操作自动续期、无操作到期自动退出。
 - **可选禁止公网访问**：开启后仅本机与局域网来源可访问全部路由（含静态资源），不信任 `X-Forwarded-For` 等请求头。
@@ -45,12 +45,12 @@
       "mode": "listen",
       "interval": 300,
       "watch": ["eth*", "rndis*"],
-      "zone": "example.com",
+      "zone": "your-zone.dynv6.net",
       "sub_domains": "home, vpn",
       "ttl": 0,
       "ipv4": { "enabled": true, "sources": [{ "type": "url", "url": ["https://ipv4.icanhazip.com"] }] },
       "ipv6": { "enabled": true, "sources": [{ "type": "netInterface", "name": ["eth0"] }, { "type": "url", "url": ["https://ipv6.icanhazip.com"] }] },
-      "provider": { "type": "cloudflare", "token": "……", "proxied": false }
+      "provider": { "type": "dynv6", "token": "<HTTP Token>" }
     }
   ]
 }
@@ -71,21 +71,10 @@
 | `zone` | 根域名，粘贴完整域名按 Public Suffix List 自动拆分子域，IDN 调用服务商前自动转 punycode |
 | `sub_domains` | 子域名，逗号/空白分隔；留空或 `@` 表示根域名 |
 | `ttl` | 记录 TTL 秒数，`0` 表示服务商默认值 |
-| `ipv4` / `ipv6` | 地址族开关与取址来源，至少启用其一（Namecheap 仅支持 IPv4）；启用的地址族必须显式填写 `sources`，缺省留空会被拦截 |
+| `ipv4` / `ipv6` | 地址族开关与取址来源，至少启用其一；启用的地址族必须显式填写 `sources`，缺省留空会被拦截 |
 
 取址来源（`sources`）：有序块列表，逐块按序回退——前一来源取不到地址自动尝试下一块，全失败才判定「未获取到地址」，快来源靠前可缩短最坏耗时。每块为一种取址方式（`type`）：`url`（公网回显接口数组，块内多候选按序回退，每项为完整 URL）、`netInterface`（网卡名数组，块内按序回退——前一无对应族地址取下一个，每项为完整网口名，可含空格/逗号（如 Windows「以太网 2」），支持 `*` `?` `[...]` 通配，可填暂不存在的网口）、`cmd`（自定义命令）。同类型可重复成块（如两个不同命令）。前端来源区为白卡多行（旧版 iOS 列表风格，非嵌套卡片），各来源以横线分隔；每来源一行「来源 N」标签 + 类型 seg（网卡/命令/接口一键即时切换，按类型保留值）+ `↑` `↓` `×`，`↑` `↓` 调整块序、`×` 删除（来源 1 不可删除），下方为该来源值区；单来源时标签显示「来源」（无序号、无操作按钮）；底部横线下「+ 添加来源 N」一键追加新块（N 为下一个来源序号，随块数动态显示；默认留空，内置接口与网口候选走建议列表一键补全）；值区为编号 chips 行：每项可点击原地编辑（一项即一个完整值）、`↑` `↓` 调整顺序、`×` 删除，底部输入行回车/点击建议即追加并去重，输入时按当前内容过滤弹出建议供快速选择，序号即回退优先级。新建任务默认网卡块预填首个网口。
 
 | 服务商 | 参数 | 备注 |
 | --- | --- | --- |
-| `aliyun` | `access_key_id`、`access_key_secret` | |
-| `aliesa` | `access_key_id`、`access_key_secret` | IP 记录为合并型 `A/AAAA`，双栈更新自动合并保留对族 |
-| `tencent` | `secret_id`、`secret_key` | 腾讯云 DNSPod API 3.0 密钥 |
-| `dnspod` | `id`、`token` | 旧 API 的 Token 对，固定管理「默认」线路 |
-| `huawei` | `access_key_id`、`secret_key` | |
-| `baidu` | `access_key_id`、`secret_key` | |
-| `volcengine` | `access_key_id`、`secret_key` | |
-| `porkbun` | `apikey`、`secretapikey` | 根域名子域以空串表示 |
-| `godaddy` | `key`、`secret` | PUT 直接替换该主机名下同类型全部记录 |
-| `namecheap` | `password` | 动态 DNS 密码，仅 IPv4 |
 | `dynv6` | `token` | dynv6.com HTTP Token，zone 传完整主机名；同时支持 IPv4 / IPv6 |
-| `cloudflare` | `token`、`proxied` | Zone ID 带缓存，凭据不变期间不重复查询 |

@@ -93,33 +93,11 @@
 <div class="card">
 <div class="card-title" data-i18n="ed.provider">服务商</div>
 <div class="field"><span class="label" data-i18n="ed.type">类型</span><div class="seg" id="ed-pv-type">
-<button data-v="aliyun" data-i18n="pv.aliyun">阿里云</button>
-<button data-v="cloudflare">Cloudflare</button>
-<button data-v="aliesa" data-i18n="pv.aliesa">阿里云ESA</button>
-<button data-v="tencent" data-i18n="pv.tencent">腾讯云</button>
-<button data-v="dnspod">DNSPod</button>
-<button data-v="huawei" data-i18n="pv.huawei">华为云</button>
-<button data-v="callback">Callback</button>
-<button data-v="baidu" data-i18n="pv.baidu">百度云</button>
-<button data-v="volcengine" data-i18n="pv.volcengine">火山引擎</button>
-<button data-v="porkbun">Porkbun</button>
-<button data-v="godaddy">GoDaddy</button>
-<button data-v="namecheap">Namecheap</button>
 <button data-v="dynv6">dynv6</button>
 </div></div>
-<div id="ed-pv-cf" hidden>
-<div class="field-col"><span class="label">API Token</span><input id="ed-cf-token" type="password" placeholder="Cloudflare API Token"></div>
-<div class="field"><span class="label" data-i18n="ed.proxied">代理</span><span style="flex:1"></span><button id="ed-cf-proxied" class="mod-toggle"></button></div>
-</div>
-<div id="ed-pv-keys">
-<div class="field-col"><span class="label" id="ed-pv-ak-label">AccessKey ID</span><input id="ed-pv-ak"></div>
-<div class="field-col" id="ed-pv-sk-row"><span class="label" id="ed-pv-sk-label">AccessKey Secret</span><input id="ed-pv-sk"></div>
-</div>
-<div id="ed-pv-cb" hidden>
-<div class="field-col"><span class="label" data-i18n="pv.cbUrl">回调地址</span><input id="ed-cb-url" data-i18n-ph="pv.cbUrlPh" placeholder="https://..."></div>
-<div class="field-col"><span class="label" data-i18n="pv.cbBody">请求体（可选）</span><input id="ed-cb-body" data-i18n-ph="pv.cbBodyPh"></div>
-<div class="hint" data-i18n="pv.cbHint">支持变量 #{ip}、#{domain}、#{recordType}、#{ttl}、#{timestamp}；请求体留空走 GET，合法 JSON 以 application/json 发送，否则为表单编码</div>
-</div>
+<div id="ed-pv-dynv6">
+<div class="field-col"><span class="label">HTTP Token</span><input id="ed-dv-token" type="password" placeholder="在 https://dynv6.com/keys 获取"></div>
+<div class="hint">dynv6 动态解析：Token 可在 https://dynv6.com/keys 获取；根域名填写 dynv6 分配的完整主机名（如 xxx.v6.rocks）</div>
 </div>
 <div class="card">
 <div class="field"><span class="label" data-i18n="ed.name">名称</span><input id="ed-name" data-i18n-ph="ed.namePh" placeholder="备注名，便于识别"></div>
